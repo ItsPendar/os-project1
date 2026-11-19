@@ -5,6 +5,7 @@
 #include "spinlock.h"
 #include "proc.h"
 #include "defs.h"
+extern uint ticks;
 
 struct cpu cpus[NCPU];
 
@@ -124,6 +125,15 @@ allocproc(void)
 found:
   p->pid = allocpid();
   p->state = USED;
+    p->queue = 3;                 // FCFS queue for the new process
+  p->queue_entry_time = ticks;
+  p->wait_time = 0;
+  p->quantum_ticks = 0;
+  p->burst = 2;
+  p->confidence = 50;
+  p->nice = 0;
+  p->weight = 1024;
+  p->vruntime = 0;
 
   // Allocate a trapframe page.
   if ((p->trapframe = (struct trapframe *)kalloc()) == 0) {
@@ -221,6 +231,7 @@ userinit(void)
   struct proc *p;
 
   p = allocproc();
+  p->queue = 1;
   initproc = p;
 
   p->cwd = namei("/");
@@ -265,6 +276,10 @@ kfork(void)
   // Allocate process.
   if ((np = allocproc()) == 0) {
     return -1;
+  }
+
+  if(p->pid == 1) {
+    np->queue = 1;
   }
 
   // Copy user memory from parent to child.
@@ -418,6 +433,9 @@ kwait(uint64 addr)
   }
 }
 
+void scheduler_rr(void) __attribute__((noreturn));
+void scheduler_mlfq(void) __attribute__((noreturn));
+void scheduler_cfs(void) __attribute__((noreturn));
 // Per-CPU process scheduler.
 // Each CPU calls scheduler() after setting itself up.
 // Scheduler never returns.  It loops, doing:
@@ -426,7 +444,7 @@ kwait(uint64 addr)
 //  - eventually that process transfers control
 //    via swtch back to the scheduler.
 void
-scheduler(void)
+scheduler_rr(void)
 {
   struct proc *p;
   struct cpu *c = mycpu();
@@ -468,6 +486,28 @@ scheduler(void)
     }
   }
 }
+
+void scheduler_mlfq(void)
+{
+  scheduler_rr(); 
+}
+
+void scheduler_cfs(void)
+{
+  scheduler_rr();  
+}
+
+void scheduler(void)
+{
+#if defined(SCHEDULER_MLFQ)
+  scheduler_mlfq();
+#elif defined(SCHEDULER_CFS)
+  scheduler_cfs();
+#else
+  scheduler_rr();
+#endif
+}
+
 
 // Switch to scheduler.  Must hold only p->lock
 // and have changed proc->state. Saves and restores

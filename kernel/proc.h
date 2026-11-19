@@ -25,7 +25,7 @@ struct cpu {
   int noff;               // Depth of push_off() nesting.
   int intena;             // Were interrupts enabled before push_off()?
 };
-
+  
 extern struct cpu cpus[NCPU];
 
 // per-process data for the trap handling code in trampoline.S.
@@ -101,4 +101,16 @@ struct proc {
   struct file *ofile[NOFILE];  // Open files
   struct inode *cwd;           // Current directory
   char name[16];               // Process name (debugging)
+    // --- MLFQ ---
+  int queue;               // queue number: 1=RR, 2=SJF, 3=FCFS
+  uint64 queue_entry_time; // thicks spent in the current queue (for MLFQ)
+  int wait_time;           // thicks spent waiting in the current queue (for MLFQ)
+  int quantum_ticks;       // thicks spent in the current queue (for MLFQ)
+  // --- SJF ----
+  int burst;               // Time Burst
+  int confidence;          // confidence level(0 to 100)
+  // --- CFS
+  int nice;
+  int weight;
+  uint64 vruntime;
 };

@@ -741,3 +741,24 @@ procdump(void)
     printk("\n");
   }
 }
+
+// Set the SJF parameters of the process with the given pid.
+// Returns 0 on success, -1 if no such process exists.
+int
+set_sjf(int pid, int burst, int confidence)
+{
+  struct proc *p;
+
+  // search the process table for the given pid
+  for(p = proc; p < &proc[NPROC]; p++){
+    acquire(&p->lock);  // protect the fields of p
+    if(p->pid == pid && p->state != UNUSED){
+      p->burst = burst;
+      p->confidence = confidence;
+      release(&p->lock); // always release before returning
+      return 0;
+    }
+    release(&p->lock);
+  }
+  return -1; // pid not found
+}

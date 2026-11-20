@@ -110,3 +110,24 @@ sys_uptime(void)
   release(&tickslock);
   return xticks;
 }
+
+// setsjf(pid, burst, confidence)
+// Sets the SJF parameters (Time Burst and Confidence) of the process
+// with the given pid. Used by the SJF queue (queue 2) of the MLFQ scheduler.
+// burst must be > 0 and confidence must be between 0 and 100.
+// Returns 0 on success, -1 if the arguments are invalid or no such process exists.
+uint64
+sys_setsjf(void)
+{
+  int pid, burst, confidence;
+
+  argint(0, &pid);
+  argint(1, &burst);
+  argint(2, &confidence);
+
+  // reject invalid values
+  if(burst <= 0 || confidence < 0 || confidence > 100)
+    return -1;
+
+  return set_sjf(pid, burst, confidence);
+}

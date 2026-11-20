@@ -762,3 +762,58 @@ set_sjf(int pid, int burst, int confidence)
   }
   return -1; // pid not found
 }
+
+// Pick a process for the SJF queue (queue 2).
+// Candidates (RUNNABLE, queue 2) are examined in increasing order of burst.
+// For each one we draw a random number in [0, 99]; if it is <= confidence,
+// that process is chosen. Otherwise we move on to the next shortest one.
+// The last remaining candidate is chosen unconditionally.
+// Returns the chosen process with its p->lock HELD, or 0 if there is none.
+struct proc *
+pick_sjf(void)
+{
+  int skip[NPROC]; // 1 = already rejected in this round
+  struct proc *p, *best;
+  int i, remaining;
+
+  for (i = 0; i < NPROC; i++)
+    skip[i] = 0;
+
+  for (;;) {
+    best = 0;
+    remaining = 0;
+
+    // find the shortest unrejected candidate and count the others
+    for (p = proc; p < &proc[NPROC]; p++) {
+      if (skip[p - proc])
+        continue;
+      acquire(&p->lock);
+      if (p->state == RUNNABLE && p->queue == 2) {
+        if (best == 0 || p->burst < best->burst) {
+          if (best != 0)
+            remaining++;
+          best = p;
+        } else {
+          remaining++;
+        }
+      }
+      release(&p->lock);
+    }
+
+    if (best == 0)
+      return 0; // no candidate in queue 2
+
+    // random test (not needed for the last candidate)
+    if (remaining > 0 && lcg_rand() > best->confidence) {
+      skip[best - proc] = 1;
+      continue;
+    }
+
+    // take the lock and re-check: another CPU may have taken this process
+    acquire(&best->lock);
+    if (best->state == RUNNABLE && best->queue == 2)
+      return best; // lock stays held
+    release(&best->lock);
+    skip[best - proc] = 1;
+  }
+}

@@ -105,6 +105,10 @@ int             either_copyin(void *dst, int user_src, uint64 src, uint64 len);
 void            procdump(void);
 int             set_sjf(int, int, int);
 
+// sjf.c
+void            lcg_init(void);
+int             lcg_rand(void);
+
 // swtch.S
 void            swtch(struct context*, struct context*);
 

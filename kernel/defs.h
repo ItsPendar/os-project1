@@ -106,7 +106,7 @@ void            procdump(void);
 int             set_sjf(int, int, int);
 struct proc    *pick_sjf(void);
 
-// sjf.c
+// lcg.c
 void            lcg_init(void);
 int             lcg_rand(void);
 

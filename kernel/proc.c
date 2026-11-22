@@ -6,9 +6,14 @@
 #include "proc.h"
 #include "defs.h"
 #include "pinfo.h"
+#include "sleeplock.h"
 extern uint ticks;
 
 struct cpu cpus[NCPU];
+
+static struct pinfo getprocs_tmp[NPROC]; // static: too big for the kernel stack
+
+static struct sleeplock getprocs_lock; // protects getprocs_tmp
 
 struct proc proc[NPROC];
 
@@ -51,6 +56,7 @@ procinit(void)
 {
   struct proc *p;
 
+  initsleeplock(&getprocs_lock, "getprocs");
   initlock(&pid_lock, "nextpid");
   initlock(&wait_lock, "wait_lock");
   for (p = proc; p < &proc[NPROC]; p++) {
@@ -822,34 +828,37 @@ pick_sjf(void)
 int
 getprocs_k(uint64 addr, int max)
 {
-  struct pinfo tmp[NPROC];
   int n = 0;
   struct proc *p;
 
   if(max > NPROC)
     max = NPROC;
 
+  acquiresleep(&getprocs_lock);
   acquire(&wait_lock);
   for(p = proc; p < &proc[NPROC] && n < max; p++){
     acquire(&p->lock);
     if(p->state != UNUSED){
-      tmp[n].pid = p->pid;
-      tmp[n].ppid = p->parent ? p->parent->pid : 0;
-      tmp[n].state = p->state;
-      tmp[n].sz = p->sz;
-      safestrcpy(tmp[n].name, p->name, sizeof(tmp[n].name));
-      tmp[n].queue = p->queue;
-      tmp[n].wait_time = p->wait_time;
-      tmp[n].burst = p->burst;
-      tmp[n].confidence = p->confidence;
+      getprocs_tmp[n].pid = p->pid;
+      getprocs_tmp[n].ppid = p->parent ? p->parent->pid : 0;
+      getprocs_tmp[n].state = p->state;
+      getprocs_tmp[n].sz = p->sz;
+      safestrcpy(getprocs_tmp[n].name, p->name, sizeof(getprocs_tmp[n].name));
+      getprocs_tmp[n].queue = p->queue;
+      getprocs_tmp[n].wait_time = p->wait_time;
+      getprocs_tmp[n].burst = p->burst;
+      getprocs_tmp[n].confidence = p->confidence;
       n++;
     }
     release(&p->lock);
   }
   release(&wait_lock);
 
-    if(n > 0 && copyout(myproc()->pagetable, myproc()->sz, addr, (char*)tmp, n * sizeof(struct pinfo)) < 0)
+  if(n > 0 && copyout(myproc()->pagetable, myproc()->sz, addr, (char*)getprocs_tmp, n * sizeof(struct pinfo)) < 0){
+    releasesleep(&getprocs_lock);
     return -1;
+  }
 
+  releasesleep(&getprocs_lock);
   return n;
 }

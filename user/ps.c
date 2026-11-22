@@ -41,6 +41,12 @@ main(void)
   pads("PPID", 6);
   pads("STATE", 10);
   pads("SIZE", 8);
+  pads("QUEUE", 7);
+  pads("WAIT", 6);
+  pads("BURST", 7);
+  pads("CONF", 6);
+  pads("NICE", 6);
+  pads("VRUNTIME", 10);
   printf("NAME\n");
 
   for(int i = 0; i < n; i++){
@@ -51,6 +57,12 @@ main(void)
     padi(procs[i].ppid, 6);
     pads(sname, 10);
     padi((int)procs[i].sz, 8);
+    padi(procs[i].queue, 7);
+    padi(procs[i].wait_time, 6);
+    padi(procs[i].burst, 7);
+    padi(procs[i].confidence, 6);
+    padi(procs[i].nice, 6);
+    padi((int)procs[i].vruntime, 10);
     printf("%s\n", procs[i].name);
   }
 

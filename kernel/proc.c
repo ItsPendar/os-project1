@@ -848,6 +848,8 @@ getprocs_k(uint64 addr, int max)
       getprocs_tmp[n].wait_time = p->wait_time;
       getprocs_tmp[n].burst = p->burst;
       getprocs_tmp[n].confidence = p->confidence;
+      getprocs_tmp[n].nice = p->nice;
+      getprocs_tmp[n].vruntime = p->vruntime;
       n++;
     }
     release(&p->lock);

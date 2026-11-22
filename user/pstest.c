@@ -1,6 +1,8 @@
 #include "kernel/types.h"
 #include "user/user.h"
 
+static struct pinfo p[64]; 
+
 int
 main(void)
 {
@@ -11,7 +13,6 @@ main(void)
     }
   }
   pause(5);
-  struct pinfo p[64];
   int n = getprocs(p, 64);
   printf("all: %d\n", n);
   n = getprocs(p, 2);           //less than max

@@ -437,6 +437,74 @@ kwait(uint64 addr)
 void scheduler_rr(void) __attribute__((noreturn));
 void scheduler_mlfq(void) __attribute__((noreturn));
 void scheduler_cfs(void) __attribute__((noreturn));
+
+struct proc *pick_sjf(void);   // defined later; returns with p->lock HELD, or 0
+
+static int last_rr = 0;        // last index served in queue 1
+
+// Called from the timer interrupt of the running process.
+// Returns 1 if the process should give up the CPU now.
+int
+should_yield(void)
+{
+#if defined(SCHEDULER_MLFQ)
+  struct proc *p = myproc();
+  int r = 1;
+
+  if(p == 0)
+    return 0;
+  acquire(&p->lock);
+  if(p->queue == 1){                 // Round Robin with quantum
+    p->quantum_ticks++;
+    if(p->quantum_ticks >= QUANTUM_RR)
+      p->quantum_ticks = 0;
+    else
+      r = 0;
+  } else if(p->queue == 3){          // FCFS: never preempted by the clock
+    r = 0;
+  }                                  // queue 2 (SJF): re-decide every tick
+  release(&p->lock);
+  return r;
+#else
+  return 1;
+#endif
+}
+
+// Called once per tick (from clockintr on CPU 0): aging.
+void
+mlfq_age(void)
+{
+#if defined(SCHEDULER_MLFQ)
+  struct proc *p;
+
+  for(p = proc; p < &proc[NPROC]; p++){
+    acquire(&p->lock);
+    if(p->state == RUNNABLE && p->queue > 1){
+      p->wait_time++;
+      if(p->wait_time >= AGING_LIMIT){
+        p->queue--;                  // 3 -> 2 -> 1
+        p->wait_time = 0;
+        p->queue_entry_time = ticks;
+      }
+    }
+    release(&p->lock);
+  }
+#endif
+}
+
+// Run p on this CPU. Called with p->lock held; returns with it held.
+static void
+run_proc(struct cpu *c, struct proc *p)
+{
+  p->state = RUNNING;
+  p->wait_time = 0;                  // it got its turn
+  p->quantum_ticks = 0;
+  c->proc = p;
+  swtch(&c->context, &p->context);
+  mycpu()->intena = 0;
+  c->proc = 0;
+}
+
 // Per-CPU process scheduler.
 // Each CPU calls scheduler() after setting itself up.
 // Scheduler never returns.  It loops, doing:
@@ -488,9 +556,66 @@ scheduler_rr(void)
   }
 }
 
-void scheduler_mlfq(void)
+void
+scheduler_mlfq(void)
 {
-  scheduler_rr(); 
+  struct cpu *c = mycpu();
+  struct proc *p, *best;
+  int i;
+
+  c->proc = 0;
+  for (;;) {
+    intr_on();
+    intr_off();
+
+    int found = 0;
+
+    // Queue 1: Round Robin, continue after the last served index
+    for (i = 1; i <= NPROC && !found; i++) {
+      p = &proc[(last_rr + i) % NPROC];
+      acquire(&p->lock);
+      if (p->state == RUNNABLE && p->queue == 1) {
+        last_rr = p - proc;
+        run_proc(c, p);
+        found = 1;
+      }
+      release(&p->lock);
+    }
+
+    // Queue 2: SJF with confidence
+    if (!found) {
+      p = pick_sjf();                // lock held on success
+      if (p) {
+        run_proc(c, p);
+        release(&p->lock);
+        found = 1;
+      }
+    }
+
+    // Queue 3: FCFS, smallest queue_entry_time (ties: smaller pid)
+    if (!found) {
+      best = 0;
+      for (p = proc; p < &proc[NPROC]; p++) {
+        acquire(&p->lock);
+        if (p->state == RUNNABLE && p->queue == 3 &&
+            (best == 0 || p->queue_entry_time < best->queue_entry_time)) {
+          if (best)
+            release(&best->lock);
+          best = p;                  // keep its lock
+        } else {
+          release(&p->lock);
+        }
+      }
+      if (best) {
+        run_proc(c, best);
+        release(&best->lock);
+        found = 1;
+      }
+    }
+
+    if (!found)
+      asm volatile("wfi");
+  }
 }
 
 void scheduler_cfs(void)

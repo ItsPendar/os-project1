@@ -105,6 +105,8 @@ int             either_copyin(void *dst, int user_src, uint64 src, uint64 len);
 void            procdump(void);
 int             set_sjf(int, int, int);
 struct proc    *pick_sjf(void);
+int             should_yield(void);
+void            mlfq_age(void);
 
 // lcg.c
 void            lcg_init(void);

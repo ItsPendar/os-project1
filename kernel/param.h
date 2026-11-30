@@ -13,4 +13,4 @@
 #define MAXPATH     128               // maximum file path name
 #define USERSTACK   1                 // user stack pages
 #define QUANTUM_RR  5     // quantum for the first queue (RR) in ticks
-#define AGING_LIMIT 800   // aging limit in ticks
+#define AGING_LIMIT 50   // aging limit in ticks (original = 800)

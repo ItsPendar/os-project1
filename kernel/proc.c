@@ -6,14 +6,9 @@
 #include "proc.h"
 #include "defs.h"
 #include "pinfo.h"
-#include "sleeplock.h"
 extern uint ticks;
 
 struct cpu cpus[NCPU];
-
-static struct pinfo getprocs_tmp[NPROC]; // static: too big for the kernel stack
-
-static struct sleeplock getprocs_lock; // protects getprocs_tmp
 
 struct proc proc[NPROC];
 
@@ -56,7 +51,6 @@ procinit(void)
 {
   struct proc *p;
 
-  initsleeplock(&getprocs_lock, "getprocs");
   initlock(&pid_lock, "nextpid");
   initlock(&wait_lock, "wait_lock");
   for (p = proc; p < &proc[NPROC]; p++) {
@@ -828,39 +822,44 @@ pick_sjf(void)
 int
 getprocs_k(uint64 addr, int max)
 {
-  int n = 0;
+  struct proc *me = myproc();
   struct proc *p;
+  struct pinfo info;
+  int n = 0;
 
   if(max > NPROC)
     max = NPROC;
 
-  acquiresleep(&getprocs_lock);
-  acquire(&wait_lock);
   for(p = proc; p < &proc[NPROC] && n < max; p++){
+    int used;
+
+    acquire(&wait_lock);        // same order as wait(): wait_lock first
     acquire(&p->lock);
-    if(p->state != UNUSED){
-      getprocs_tmp[n].pid = p->pid;
-      getprocs_tmp[n].ppid = p->parent ? p->parent->pid : 0;
-      getprocs_tmp[n].state = p->state;
-      getprocs_tmp[n].sz = p->sz;
-      safestrcpy(getprocs_tmp[n].name, p->name, sizeof(getprocs_tmp[n].name));
-      getprocs_tmp[n].queue = p->queue;
-      getprocs_tmp[n].wait_time = p->wait_time;
-      getprocs_tmp[n].burst = p->burst;
-      getprocs_tmp[n].confidence = p->confidence;
-      getprocs_tmp[n].nice = p->nice;
-      getprocs_tmp[n].vruntime = p->vruntime;
-      n++;
+    used = (p->state != UNUSED);
+    if(used){
+      memset(&info, 0, sizeof(info));   // no stack garbage in padding
+      info.pid = p->pid;
+      info.ppid = p->parent ? p->parent->pid : 0;
+      info.state = p->state;
+      info.sz = p->sz;
+      safestrcpy(info.name, p->name, sizeof(info.name));
+      info.queue = p->queue;
+      info.wait_time = p->wait_time;
+      info.burst = p->burst;
+      info.confidence = p->confidence;
+      info.nice = p->nice;
+      info.vruntime = p->vruntime;
     }
     release(&p->lock);
-  }
-  release(&wait_lock);
+    release(&wait_lock);
 
-  if(n > 0 && copyout(myproc()->pagetable, myproc()->sz, addr, (char*)getprocs_tmp, n * sizeof(struct pinfo)) < 0){
-    releasesleep(&getprocs_lock);
-    return -1;
+    if(!used)
+      continue;
+    // locks are released, so copyout is allowed to block
+    if(copyout(me->pagetable, me->sz, addr + n * sizeof(info),
+               (char*)&info, sizeof(info)) < 0)
+      return -1;
+    n++;
   }
-
-  releasesleep(&getprocs_lock);
   return n;
 }

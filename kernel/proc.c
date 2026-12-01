@@ -442,6 +442,49 @@ struct proc *pick_sjf(void);   // defined later; returns with p->lock HELD, or 0
 
 static int last_rr = 0;        // last index served in queue 1
 
+#if defined(SCHEDULER_CFS)
+// time slice in ticks for process p: max(2, 12 * w / sum_w)
+// sum_w = total weight of RUNNABLE and RUNNING processes
+static int
+cfs_slice(struct proc *p)
+{
+  struct proc *q;
+  uint64 sum = 0;
+  int w = p->weight; // read without lock: only setnice changes it
+
+  for (q = proc; q < &proc[NPROC]; q++) {
+    acquire(&q->lock);
+    if (q->state == RUNNABLE || q->state == RUNNING)
+      sum += q->weight;
+    release(&q->lock);
+  }
+  if (sum == 0)
+    return 2;
+  int s = (int)(12 * (uint64)w / sum);
+  return s < 2 ? 2 : s;
+}
+
+// smallest vruntime among RUNNABLE/RUNNING processes (0 if none)
+static uint64
+cfs_min_vruntime(void)
+{
+  struct proc *q;
+  uint64 m = 0;
+  int found = 0;
+
+  for (q = proc; q < &proc[NPROC]; q++) {
+    acquire(&q->lock);
+    if ((q->state == RUNNABLE || q->state == RUNNING) &&
+        (!found || q->vruntime < m)) {
+      m = q->vruntime;
+      found = 1;
+    }
+    release(&q->lock);
+  }
+  return m;
+}
+#endif
+
 // Called from the timer interrupt of the running process.
 // Returns 1 if the process should give up the CPU now.
 int
@@ -465,6 +508,17 @@ should_yield(void)
   }                                  // queue 2 (SJF): re-decide every tick
   release(&p->lock);
   return r;
+#elif defined(SCHEDULER_CFS)
+  struct proc *p = myproc();
+  int t;
+
+  if (p == 0)
+    return 0;
+  acquire(&p->lock);
+  p->vruntime += (uint64)1024 * 1000 / p->weight;
+  t = ++p->quantum_ticks;
+  release(&p->lock);
+  return t >= cfs_slice(p);
 #else
   return 1;
 #endif
@@ -620,7 +674,46 @@ scheduler_mlfq(void)
 
 void scheduler_cfs(void)
 {
-  scheduler_rr();  
+#if defined(SCHEDULER_CFS)
+  struct cpu *c = mycpu();
+  struct proc *p, *best;
+  uint64 vmin;
+
+  c->proc = 0;
+  for (;;) {
+    intr_on();
+    intr_off();
+
+    // lower bound for vruntime (new or woken processes start here)
+    vmin = cfs_min_vruntime();
+
+    // pick the RUNNABLE process with the smallest vruntime (tie: smaller pid)
+    best = 0;
+    for (p = proc; p < &proc[NPROC]; p++) {
+      acquire(&p->lock);
+      if (p->state == RUNNABLE && p->vruntime < vmin)
+        p->vruntime = vmin; // vruntime = max(vruntime, vruntime_min)
+      if (p->state == RUNNABLE &&
+          (best == 0 || p->vruntime < best->vruntime ||
+           (p->vruntime == best->vruntime && p->pid < best->pid))) {
+        if (best)
+          release(&best->lock);
+        best = p; // keep its lock
+      } else {
+        release(&p->lock);
+      }
+    }
+
+    if (best) {
+      run_proc(c, best);
+      release(&best->lock);
+    } else {
+      asm volatile("wfi");
+    }
+  }
+#else
+  scheduler_rr(); // not used in non-CFS builds
+#endif
 }
 
 void scheduler(void)
@@ -864,6 +957,7 @@ procdump(void)
     else
       state = "???";
     printk("%d %s %s", p->pid, state, p->name);
+    printk(" nice=%d vruntime=%d", p->nice, (int)p->vruntime);
     printk("\n");
   }
 }

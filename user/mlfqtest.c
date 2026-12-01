@@ -17,8 +17,7 @@ int
 main(void)
 {
   int start = uptime();
-  int hog_ticks = 170;      // longer than 2 x 800, so two promotions happen //original = 1700  
-
+  int hog_ticks = 1700;     // longer than 2 x AGING_LIMIT (800)
   if(fork() == 0){           // hog: first to run, never sleeps, never preempted
     while(uptime() < start + hog_ticks)
       ;

@@ -160,6 +160,7 @@ UPROGS=\
 	$U/_pstest\
 	$U/_mlfqtest\
 	$U/_nicetest\
+	$U/_sjftest\
 
 fs.img: mkfs/mkfs README $(UPROGS)
 	mkfs/mkfs fs.img README $(UPROGS)

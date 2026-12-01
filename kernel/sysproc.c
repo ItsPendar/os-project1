@@ -147,3 +147,20 @@ sys_getprocs(void)
     return -1;
   return getprocs_k(addr, max);
 }
+
+// setnice(pid, nice)
+// Sets the nice value of the process with the given pid and updates its weight.
+// nice must be in [-20, 19]. Returns 0 on success, -1 otherwise.
+uint64
+sys_setnice(void)
+{
+  int pid, nice;
+
+  argint(0, &pid);
+  argint(1, &nice);
+
+  if (nice < -20 || nice > 19)
+    return -1;
+
+  return set_nice(pid, nice);
+}

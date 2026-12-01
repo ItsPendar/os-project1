@@ -104,6 +104,7 @@ int             either_copyout(int user_dst, uint64 dst, void *src, uint64 len);
 int             either_copyin(void *dst, int user_src, uint64 src, uint64 len);
 void            procdump(void);
 int             set_sjf(int, int, int);
+int             set_nice(int, int);
 struct proc    *pick_sjf(void);
 int             should_yield(void);
 void            mlfq_age(void);
@@ -111,6 +112,9 @@ void            mlfq_age(void);
 // lcg.c
 void            lcg_init(void);
 int             lcg_rand(void);
+
+// cfs.c
+int             nice_weight(int);
 
 // swtch.S
 void            swtch(struct context*, struct context*);

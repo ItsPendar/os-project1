@@ -988,3 +988,27 @@ getprocs_k(uint64 addr, int max)
   }
   return n;
 }
+
+// Set nice and weight of the process with the given pid.
+// Returns 0 on success, -1 if no such process or invalid nice.
+int
+set_nice(int pid, int nice)
+{
+  struct proc *p;
+  int w = nice_weight(nice);
+
+  if (w < 0)
+    return -1;
+
+  for (p = proc; p < &proc[NPROC]; p++) {
+    acquire(&p->lock);
+    if (p->pid == pid && p->state != UNUSED) {
+      p->nice = nice;
+      p->weight = w;
+      release(&p->lock);
+      return 0;
+    }
+    release(&p->lock);
+  }
+  return -1;
+}

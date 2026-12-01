@@ -10,6 +10,11 @@ extern uint ticks;
 
 struct cpu cpus[NCPU];
 
+#if defined(SCHEDULER_CFS)
+static uint64 cfs_min_vr = 0; // global min_vruntime, never decreases
+static struct spinlock cfs_lock; // protects cfs_min_vr
+#endif
+
 struct proc proc[NPROC];
 
 struct proc *initproc;
@@ -58,6 +63,10 @@ procinit(void)
     p->state = UNUSED;
     p->kstack = KSTACK((int)(p - proc));
   }
+  
+  #if defined(SCHEDULER_CFS)
+  initlock(&cfs_lock, "cfs");
+  #endif
 }
 
 // Must be called with interrupts disabled,
@@ -481,6 +490,11 @@ cfs_min_vruntime(void)
     }
     release(&q->lock);
   }
+  acquire(&cfs_lock); // no p->lock is held here, so lock order is fine
+  if (found && m > cfs_min_vr)
+    cfs_min_vr = m;
+  m = cfs_min_vr;
+  release(&cfs_lock);
   return m;
 }
 #endif

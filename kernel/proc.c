@@ -861,6 +861,9 @@ wakeup(void *chan)
       // go to sleep, also set it back to RUNNING.
       if (p->state == SLEEPING) {
         p->state = RUNNABLE;
+        #if defined(SCHEDULER_MLFQ)
+          p->queue_entry_time = ticks;
+        #endif
       }
     }
     release(&p->lock);

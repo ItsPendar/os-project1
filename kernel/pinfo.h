@@ -1,3 +1,6 @@
+#ifndef PINFO_H
+#define PINFO_H
+
 #include "types.h"
 
 struct pinfo { 
@@ -13,3 +16,5 @@ struct pinfo {
     int nice;
     uint64 vruntime;
 };
+
+#endif

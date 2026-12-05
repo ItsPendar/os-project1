@@ -103,9 +103,9 @@ struct proc {
   char name[16];               // Process name (debugging)
     // --- MLFQ ---
   int queue;               // queue number: 1=RR, 2=SJF, 3=FCFS
-  uint64 queue_entry_time; // thicks spent in the current queue (for MLFQ)
-  int wait_time;           // thicks spent waiting in the current queue (for MLFQ)
-  int quantum_ticks;       // thicks spent in the current queue (for MLFQ)
+  uint64 queue_entry_time; // ticks spent in the current queue (for MLFQ)
+  int wait_time;           // ticks spent waiting in the current queue (for MLFQ)
+  int quantum_ticks;       // ticks spent in the current queue (for MLFQ)
   // --- SJF ----
   int burst;               // Time Burst
   int confidence;          // confidence level(0 to 100)

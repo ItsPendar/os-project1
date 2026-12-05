@@ -1,36 +1,40 @@
 #include "kernel/types.h"
 #include "user/user.h"
 
-static struct pinfo p[64];
+#define HOG_TICKS 900 // > AGING_LIMIT (800): waiters go from queue 3 to 2
 
+static struct pinfo pi[64];
+
+// print queue and wait time of every other process (like ps)
 static void
-report(char *who)
+snapshot(int start)
 {
-  int me = getpid();
-  int n = getprocs(p, 64);
-  for(int i = 0; i < n; i++)
-    if(p[i].pid == me)
-      printf("%s pid %d: queue %d (tick %d)\n", who, me, p[i].queue, uptime());
+  int n = getprocs(pi, 64);
+  printf("tick %d:\n", uptime() - start);
+  for (int i = 0; i < n; i++)
+    if (pi[i].pid != getpid())
+      printf("  pid %d %s queue=%d wait=%d\n", pi[i].pid, pi[i].name,
+             pi[i].queue, pi[i].wait_time);
 }
 
 int
 main(void)
 {
   int start = uptime();
-  int hog_ticks = 1700;     // longer than 2 x AGING_LIMIT (800)
-  if(fork() == 0){           // hog: first to run, never sleeps, never preempted
-    while(uptime() < start + hog_ticks)
+
+  if (fork() == 0) { // hog: runs first (FCFS), the waiters starve
+    snapshot(start); // new processes are in queue 3, sh is in queue 1
+    while (uptime() < start + HOG_TICKS - 20)
       ;
-    report("hog   ");
+    snapshot(start); // waiters have been promoted to queue 2
     exit(0);
   }
-  for(int i = 0; i < 2; i++){
-    if(fork() == 0){         // waiters: stay RUNNABLE while the hog runs
-      report("waiter(start)");   // first time they get the CPU
+  for (int i = 0; i < 2; i++) {
+    if (fork() == 0) { // waiters: do not run until the hog is done
       exit(0);
     }
   }
-  while(wait(0) > 0)
+  while (wait(0) > 0)
     ;
   exit(0);
 }

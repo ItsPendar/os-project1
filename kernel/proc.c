@@ -587,7 +587,8 @@ scheduler_rr(void)
   struct cpu *c = mycpu();
 
   c->proc = 0;
-  for (;;) {
+  for (;;) { //an infinite loop 
+    //(Because the scheduler must continuously look for processes that need CPU time)
     // The most recent process to run may have had interrupts
     // turned off; enable them to avoid a deadlock if all
     // processes are waiting. Then turn them back off
@@ -604,7 +605,7 @@ scheduler_rr(void)
         // to release its lock and then reacquire it
         // before jumping back to us.
         p->state = RUNNING;
-        c->proc = p;
+        c->proc = p; // assigning the process to the CPU
         swtch(&c->context, &p->context);
 
         // Don't re-enable interrupts on release.
@@ -660,7 +661,7 @@ scheduler_mlfq(void)
       }
     }
 
-    // Queue 3: FCFS, smallest queue_entry_time (ties: smaller pid)
+    // Queue 3: FCFS, smallest queue_entry_time 
     if (!found) {
       best = 0;
       for (p = proc; p < &proc[NPROC]; p++) {
@@ -773,10 +774,10 @@ sched(void)
 void
 yield(void)
 {
-  struct proc *p = myproc();
+  struct proc *p = myproc(); //Get the currently running process.
   acquire(&p->lock);
   p->state = RUNNABLE;
-  sched();
+  sched(); //This transfers control from the current process back to the scheduler.
   release(&p->lock);
 }
 

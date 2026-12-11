@@ -48,6 +48,7 @@ main(void)
   n = getprocs(p, -1); // invalid
   printf("max=-1: %d\n", n);
 
+  pause(300); //for testing purposes(keeps the children alive for about 30 seconds)
   close(fd[0]);
   close(fd[1]); // children get EOF from read and exit
   while (wait(0) > 0)

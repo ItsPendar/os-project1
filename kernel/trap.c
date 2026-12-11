@@ -82,6 +82,7 @@ usertrap(void)
     kexit(-1);
 
   // give up the CPU if this is a timer interrupt.
+  //In xv6, which_dev == 2 indicates a timer interrupt.
   if(which_dev == 2 && should_yield())
     yield();
 
